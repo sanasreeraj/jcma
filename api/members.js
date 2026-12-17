@@ -1,23 +1,23 @@
 import { parseBody, cleanText } from './_lib/db.js';
 import { requireAdmin } from './_lib/auth.js';
 import { withApiHandler } from './_lib/http.js';
-import { MemberRepository } from './_lib/memberRepository.js';
+import { assertValidScope, MemberRepository } from './_lib/memberRepository.js';
 
 export default withApiHandler(
   async (req, res, sql) => {
     const repo = new MemberRepository(sql);
 
     if (req.method === 'GET') {
-      const scope = cleanText(req.query?.scope || 'local', 20);
+      const scope = assertValidScope(cleanText(req.query?.scope || 'local', 20));
       const records = await repo.list(scope);
       return res.status(200).json({ configured: true, mode: 'neon', records });
     }
 
-    const admin = await requireAdmin(req, res, sql);
-    if (!admin) return;
-
     const body = parseBody(req);
-    const scope = cleanText(req.query?.scope || body.scope || 'local', 20);
+    const scope = assertValidScope(cleanText(req.query?.scope || body.scope || 'local', 20));
+
+    const admin = await requireAdmin(req, res, sql, scope);
+    if (!admin) return;
 
     if (req.method === 'POST') {
       const record = await repo.create(scope, body);

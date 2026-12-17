@@ -38,6 +38,21 @@ const SCOPE_SCHEMAS = {
       { header: 'Email', width: 24, pdfWidth: 20, get: (m) => m.email || '' },
     ],
   },
+  aocpa: {
+    title: 'All Odisha Cashew Processors Association (AOCPA)',
+    sheetName: 'AOCPA Directory',
+    columns: [
+      { header: 'Pass ID', width: 14, pdfWidth: 24, get: (m) => m.passId || '' },
+      { header: 'Name / Unit', width: 30, pdfWidth: 48, get: (m) => m.name || '' },
+      { header: 'Category', width: 16, pdfWidth: 26, get: (m) => m.category || '' },
+      { header: 'Zone', width: 14, pdfWidth: 24, get: (m) => m.zone || '' },
+      { header: 'District', width: 14, pdfWidth: 24, get: (m) => m.district || '' },
+      { header: 'Mobile', width: 16, pdfWidth: 26, get: (m) => m.mobile || '' },
+      { header: 'Email', width: 28, pdfWidth: 44, get: (m) => m.email || '' },
+      { header: 'Supporting Banker', width: 24, pdfWidth: 36, get: (m) => m.supportingBanker || '' },
+      { header: 'Registered', width: 22, pdfWidth: 25, get: (m) => m.registeredAt || '' },
+    ],
+  },
 };
 
 function columnLetter(colIndex) {

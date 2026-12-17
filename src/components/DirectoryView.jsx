@@ -16,6 +16,33 @@ import MemberCard from './MemberCard';
 import MemberTable from './MemberTable';
 import PaginationBar from './PaginationBar';
 
+const HEADER_COPY = {
+  local: {
+    kicker: 'Local Repository · JCMA Master List (Dec 2026)',
+    title: 'JCMA Local Member Directory',
+    subtitle:
+      'Search across all Jeypore & Koraput cashew units by industry name, proprietor, mobile/WhatsApp number, or location.',
+    placeholder:
+      'Search anything: industry name, proprietor, mobile number, Borigumma, Ambaguda... (Press /)',
+  },
+  national: {
+    kicker: 'National Repository · All India Cashew Association (2025)',
+    title: 'All India Cashew Directory',
+    subtitle:
+      'Search across 1,300+ cashew processors, exporters, traders, and state associations across India.',
+    placeholder:
+      'Search anything: company, proprietor, mobile, address, city, state, PIN, email, processor... (Press /)',
+  },
+  aocpa: {
+    kicker: 'State Association · All Odisha Cashew Processors Association',
+    title: 'AOCPA Directory',
+    subtitle:
+      'Search registered processors, farmers, government officials, and sponsors across Odisha zones, districts, and supporting banks.',
+    placeholder:
+      'Search anything: name, Pass ID (GE-CS-...), mobile, email, Ganjam, Koraput, Union Bank... (Press /)',
+  },
+};
+
 export default function DirectoryView({
   mode,
   members,
@@ -24,6 +51,9 @@ export default function DirectoryView({
   onRequestChange,
 }) {
   const isLocal = mode === 'local';
+  const isAocpa = mode === 'aocpa';
+  const copy = HEADER_COPY[mode] || HEADER_COPY.local;
+
   const [viewMode, setViewMode] = useState('cards');
   const [copiedKey, setCopiedKey] = useState('');
   const copyTimerRef = useRef(null);
@@ -41,6 +71,14 @@ export default function DirectoryView({
     setAssocFilter,
     activityFilter,
     setActivityFilter,
+    categoryFilter,
+    setCategoryFilter,
+    zoneFilter,
+    setZoneFilter,
+    districtFilter,
+    setDistrictFilter,
+    bankerFilter,
+    setBankerFilter,
     sortBy,
     setSortBy,
     page,
@@ -51,6 +89,9 @@ export default function DirectoryView({
     clusters,
     states,
     associations,
+    categories,
+    zones,
+    districts,
     hasActiveFilters,
     clearAllFilters,
   } = useDirectoryFilter(members, { scope: mode, initialQuery, initialFilters });
@@ -91,19 +132,9 @@ export default function DirectoryView({
     <div className="directory-container" ref={topRef}>
       <div className="dir-header">
         <div>
-          <div className="dir-kicker">
-            {isLocal
-              ? 'Local Repository · JCMA Master List (Dec 2026)'
-              : 'National Repository · All India Cashew Association (2025)'}
-          </div>
-          <h1 className="dir-title">
-            {isLocal ? 'JCMA Local Member Directory' : 'All India Cashew Directory'}
-          </h1>
-          <p className="dir-subtitle">
-            {isLocal
-              ? 'Search across all Jeypore & Koraput cashew units by industry name, proprietor, mobile/WhatsApp number, or location.'
-              : 'Search across 1,300+ cashew processors, exporters, traders, and state associations across India.'}
-          </p>
+          <div className="dir-kicker">{copy.kicker}</div>
+          <h1 className="dir-title">{copy.title}</h1>
+          <p className="dir-subtitle">{copy.subtitle}</p>
         </div>
 
         {onRequestChange && (
@@ -124,11 +155,7 @@ export default function DirectoryView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                isLocal
-                  ? 'Search anything: industry name, proprietor, mobile number, Borigumma, Ambaguda... (Press /)'
-                  : 'Search anything: company, proprietor, mobile, address, city, state, PIN, email, processor... (Press /)'
-              }
+              placeholder={copy.placeholder}
               aria-label="Search directory"
             />
             {query && (
@@ -164,7 +191,7 @@ export default function DirectoryView({
         </div>
 
         <div className="filters-row">
-          {isLocal ? (
+          {isLocal && (
             <div className="cluster-filter-pills">
               <button
                 type="button"
@@ -184,7 +211,9 @@ export default function DirectoryView({
                 </button>
               ))}
             </div>
-          ) : (
+          )}
+
+          {mode === 'national' && (
             <div className="national-selects">
               <div className="select-wrap">
                 <Filter size={14} />
@@ -234,6 +263,75 @@ export default function DirectoryView({
             </div>
           )}
 
+          {isAocpa && (
+            <div className="aocpa-filters-col">
+              <div className="cluster-filter-pills">
+                <button
+                  type="button"
+                  className={categoryFilter === 'ALL' ? 'filter-pill active' : 'filter-pill'}
+                  onClick={() => setCategoryFilter('ALL')}
+                >
+                  All Categories ({members.length})
+                </button>
+                {categories.map(([cat, cnt]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={categoryFilter === cat ? 'filter-pill active' : 'filter-pill'}
+                    onClick={() => setCategoryFilter(cat)}
+                  >
+                    {cat} ({cnt})
+                  </button>
+                ))}
+              </div>
+
+              <div className="national-selects">
+                <div className="select-wrap">
+                  <Filter size={14} />
+                  <select
+                    value={zoneFilter}
+                    onChange={(e) => setZoneFilter(e.target.value)}
+                    aria-label="Filter by zone"
+                  >
+                    <option value="ALL">All Zones ({zones.length})</option>
+                    {zones.map(([zn, cnt]) => (
+                      <option key={zn} value={zn}>
+                        {zn} ({cnt})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="select-wrap">
+                  <select
+                    value={districtFilter}
+                    onChange={(e) => setDistrictFilter(e.target.value)}
+                    aria-label="Filter by district"
+                  >
+                    <option value="ALL">All Districts ({districts.length})</option>
+                    {districts.map(([dt, cnt]) => (
+                      <option key={dt} value={dt}>
+                        {dt} ({cnt})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="select-wrap">
+                  <select
+                    value={bankerFilter}
+                    onChange={(e) => setBankerFilter(e.target.value)}
+                    aria-label="Filter by supporting banker"
+                  >
+                    <option value="ALL">All Banker Status</option>
+                    <option value="WITH_BANKER">Supporting Banker Listed</option>
+                    <option value="NO_BANKER">No Banker Listed</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="sort-and-count">
             <select
               className="sort-select"
@@ -242,9 +340,20 @@ export default function DirectoryView({
               aria-label="Sort directory"
             >
               {isLocal && <option value="default">Sort: Default Order</option>}
-              <option value="companyName">Sort: Company Name (A–Z)</option>
-              <option value="proprietor">Sort: Proprietor (A–Z)</option>
-              <option value="location">Sort: Location (A–Z)</option>
+              {isAocpa ? (
+                <>
+                  <option value="default">Sort: Pass ID</option>
+                  <option value="name">Sort: Name (A–Z)</option>
+                  <option value="district">Sort: District (A–Z)</option>
+                  <option value="category">Sort: Category</option>
+                </>
+              ) : (
+                <>
+                  <option value="companyName">Sort: Company Name (A–Z)</option>
+                  <option value="proprietor">Sort: Proprietor (A–Z)</option>
+                  <option value="location">Sort: Location (A–Z)</option>
+                </>
+              )}
             </select>
           </div>
         </div>
@@ -275,8 +384,8 @@ export default function DirectoryView({
           <Search size={36} />
           <h3>No matching members found</h3>
           <p>
-            Try searching with a shorter keyword, partial mobile number, village/city name, or
-            clear active filters.
+            Try searching with a shorter keyword, partial mobile number, village/city/district name,
+            or clear active filters.
           </p>
           <button type="button" className="btn-primary" onClick={clearAllFilters}>
             Reset Search &amp; Filters
@@ -288,7 +397,7 @@ export default function DirectoryView({
             <MemberCard
               key={m.id}
               member={m}
-              isLocal={isLocal}
+              mode={mode}
               query={query}
               copiedKey={copiedKey}
               onCopy={handleCopy}
@@ -298,7 +407,7 @@ export default function DirectoryView({
       ) : (
         <MemberTable
           members={pageItems}
-          isLocal={isLocal}
+          mode={mode}
           query={query}
           copiedKey={copiedKey}
           onCopy={handleCopy}

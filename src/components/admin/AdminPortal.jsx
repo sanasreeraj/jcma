@@ -14,6 +14,7 @@ import AdminUsersPanel from './AdminUsersPanel';
 export default function AdminPortal({
   localMembers,
   nationalMembers,
+  aocpaMembers = [],
   onRefreshDirectories,
   onBackToSite,
 }) {
@@ -29,11 +30,15 @@ export default function AdminPortal({
   const [admins, setAdmins] = useState([]);
   const [loadError, setLoadError] = useState('');
 
-  const loadAdminData = useCallback(async () => {
+  const loadAdminData = useCallback(async (adminObj) => {
+    const perms = adminObj?.permissions || {};
+    const canRequests = adminObj?.role === 'superadmin' || Boolean(perms.requests);
+    const canAdmins = adminObj?.role === 'superadmin' || Boolean(perms.admins);
+
     try {
       const [reqRes, admRes] = await Promise.all([
-        listChangeRequests(),
-        listAdmins(),
+        canRequests ? listChangeRequests() : Promise.resolve({ requests: [] }),
+        canAdmins ? listAdmins() : Promise.resolve({ admins: [] }),
       ]);
       setRequests(reqRes.requests || []);
       setAdmins(admRes.admins || []);
@@ -55,8 +60,8 @@ export default function AdminPortal({
           requiresSetupKey: Boolean(session.requiresSetupKey),
           admin: session.admin || null,
         });
-        if (session.authenticated) {
-          await loadAdminData();
+        if (session.authenticated && session.admin) {
+          await loadAdminData(session.admin);
         }
       })
       .catch((err) => {
@@ -83,7 +88,7 @@ export default function AdminPortal({
       requiresSetupKey: false,
       admin,
     });
-    await loadAdminData();
+    await loadAdminData(admin);
   };
 
   const handleLogout = async () => {
@@ -117,6 +122,16 @@ export default function AdminPortal({
     );
   }
 
+  const perms = authState.admin.permissions || {
+    local: true,
+    national: true,
+    aocpa: true,
+    requests: true,
+    export: true,
+    admins: authState.admin.role === 'superadmin',
+  };
+  const canViewRequests = authState.admin.role === 'superadmin' || Boolean(perms.requests);
+  const canManageAdmins = authState.admin.role === 'superadmin' || Boolean(perms.admins);
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
 
   return (
@@ -141,21 +156,25 @@ export default function AdminPortal({
             >
               <Database size={14} /> <span>Directory &amp; Exports</span>
             </button>
-            <button
-              type="button"
-              className={subTab === 'requests' ? 'tab-btn active' : 'tab-btn'}
-              onClick={() => setSubTab('requests')}
-            >
-              <Inbox size={14} /> <span>Requests</span>
-              {pendingCount > 0 && <span className="tab-count alert">{pendingCount}</span>}
-            </button>
-            <button
-              type="button"
-              className={subTab === 'admins' ? 'tab-btn active' : 'tab-btn'}
-              onClick={() => setSubTab('admins')}
-            >
-              <Shield size={14} /> <span>Admins</span>
-            </button>
+            {canViewRequests && (
+              <button
+                type="button"
+                className={subTab === 'requests' ? 'tab-btn active' : 'tab-btn'}
+                onClick={() => setSubTab('requests')}
+              >
+                <Inbox size={14} /> <span>Requests</span>
+                {pendingCount > 0 && <span className="tab-count alert">{pendingCount}</span>}
+              </button>
+            )}
+            {canManageAdmins && (
+              <button
+                type="button"
+                className={subTab === 'admins' ? 'tab-btn active' : 'tab-btn'}
+                onClick={() => setSubTab('admins')}
+              >
+                <Shield size={14} /> <span>Admins</span>
+              </button>
+            )}
           </nav>
 
           <div className="admin-header-actions">
@@ -176,27 +195,31 @@ export default function AdminPortal({
           <AdminDirectoryPanel
             localMembers={localMembers}
             nationalMembers={nationalMembers}
+            aocpaMembers={aocpaMembers}
+            permissions={perms}
             onDirectoryChanged={onRefreshDirectories}
           />
         )}
 
-        {subTab === 'requests' && (
+        {subTab === 'requests' && canViewRequests && (
           <AdminRequestsPanel
             requests={requests}
             localMembers={localMembers}
             nationalMembers={nationalMembers}
+            aocpaMembers={aocpaMembers}
+            permissions={perms}
             onUpdated={async (shouldRefreshDirectory) => {
-              await loadAdminData();
+              await loadAdminData(authState.admin);
               if (shouldRefreshDirectory) await onRefreshDirectories();
             }}
           />
         )}
 
-        {subTab === 'admins' && (
+        {subTab === 'admins' && canManageAdmins && (
           <AdminUsersPanel
             admins={admins}
             currentAdmin={authState.admin}
-            onAdminsUpdated={loadAdminData}
+            onAdminsUpdated={() => loadAdminData(authState.admin)}
           />
         )}
       </main>

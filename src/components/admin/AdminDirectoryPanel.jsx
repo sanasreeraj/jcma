@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Plus,
@@ -20,16 +20,35 @@ import MemberEditorModal from './MemberEditorModal';
 export default function AdminDirectoryPanel({
   localMembers,
   nationalMembers,
+  aocpaMembers = [],
+  permissions = { local: true, national: true, aocpa: true, export: true },
   onDirectoryChanged,
 }) {
-  const [scope, setScope] = useState('local');
+  const allowedScopes = useMemo(() => {
+    const list = [];
+    if (permissions.local) list.push({ key: 'local', label: 'Local (JCMA)', count: localMembers.length });
+    if (permissions.aocpa) list.push({ key: 'aocpa', label: 'AOCPA', count: aocpaMembers.length });
+    if (permissions.national) {
+      list.push({ key: 'national', label: 'All India (AICA)', count: nationalMembers.length });
+    }
+    return list;
+  }, [permissions, localMembers.length, aocpaMembers.length, nationalMembers.length]);
+
+  const [scope, setScope] = useState(() => allowedScopes[0]?.key || 'local');
   const [exporting, setExporting] = useState('');
   const [actionError, setActionError] = useState('');
   const [editorState, setEditorState] = useState({ open: false, member: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const activeList = scope === 'local' ? localMembers : nationalMembers;
+  useEffect(() => {
+    if (allowedScopes.length > 0 && !allowedScopes.some((s) => s.key === scope)) {
+      setScope(allowedScopes[0].key);
+    }
+  }, [allowedScopes, scope]);
+
+  const activeList =
+    scope === 'local' ? localMembers : scope === 'aocpa' ? aocpaMembers : nationalMembers;
 
   const {
     query,
@@ -38,6 +57,10 @@ export default function AdminDirectoryPanel({
     setClusterFilter,
     stateFilter,
     setStateFilter,
+    categoryFilter,
+    setCategoryFilter,
+    zoneFilter,
+    setZoneFilter,
     page,
     setPage,
     totalPages,
@@ -45,18 +68,23 @@ export default function AdminDirectoryPanel({
     pageItems,
     clusters,
     states,
+    categories,
+    zones,
     clearAllFilters,
   } = useDirectoryFilter(activeList, { scope });
 
-  const activeGroupFilter = scope === 'local' ? clusterFilter : stateFilter;
-  const groupOptions = scope === 'local' ? clusters : states;
+  const activeGroupFilter =
+    scope === 'local' ? clusterFilter : scope === 'aocpa' ? categoryFilter : stateFilter;
+  const groupOptions =
+    scope === 'local' ? clusters : scope === 'aocpa' ? categories : states;
 
   const filterSummary = useMemo(() => {
     const parts = [];
     if (activeGroupFilter !== 'ALL') parts.push(activeGroupFilter);
+    if (scope === 'aocpa' && zoneFilter !== 'ALL') parts.push(`${zoneFilter} Zone`);
     if (query.trim()) parts.push(`Search: "${query.trim()}"`);
     return parts.length > 0 ? parts.join(' | ') : 'All records';
-  }, [activeGroupFilter, query]);
+  }, [activeGroupFilter, scope, zoneFilter, query]);
 
   const handleScopeSwitch = (nextScope) => {
     setScope(nextScope);
@@ -65,7 +93,7 @@ export default function AdminDirectoryPanel({
   };
 
   const handleExport = async (format) => {
-    if (filtered.length === 0) return;
+    if (filtered.length === 0 || !permissions.export) return;
     setExporting(format);
     setActionError('');
     try {
@@ -101,55 +129,63 @@ export default function AdminDirectoryPanel({
     }
   };
 
+  if (allowedScopes.length === 0) {
+    return (
+      <div className="empty-state">
+        <h3>No Directory Permissions Assigned</h3>
+        <p>Ask a superadmin to grant Local, AOCPA, or All India access to your account.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-panel">
       <div className="admin-panel-bar">
         <div className="tab-bar">
-          <button
-            type="button"
-            className={scope === 'local' ? 'tab-btn active' : 'tab-btn'}
-            onClick={() => handleScopeSwitch('local')}
-          >
-            <span>Local (JCMA)</span>
-            <span className="tab-count">{localMembers.length}</span>
-          </button>
-          <button
-            type="button"
-            className={scope === 'national' ? 'tab-btn active' : 'tab-btn'}
-            onClick={() => handleScopeSwitch('national')}
-          >
-            <span>All India (AICA)</span>
-            <span className="tab-count">{nationalMembers.length}</span>
-          </button>
+          {allowedScopes.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={scope === item.key ? 'tab-btn active' : 'tab-btn'}
+              onClick={() => handleScopeSwitch(item.key)}
+            >
+              <span>{item.label}</span>
+              <span className="tab-count">{item.count}</span>
+            </button>
+          ))}
         </div>
 
         <div className="admin-export-group">
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={Boolean(exporting) || filtered.length === 0}
-            onClick={() => handleExport('excel')}
-          >
-            <FileSpreadsheet size={15} />
-            {exporting === 'excel' ? 'Generating...' : 'Excel (.xlsx)'}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={Boolean(exporting) || filtered.length === 0}
-            onClick={() => handleExport('csv')}
-          >
-            <Download size={15} /> CSV
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={Boolean(exporting) || filtered.length === 0}
-            onClick={() => handleExport('pdf')}
-          >
-            <FileText size={15} />
-            {exporting === 'pdf' ? 'Generating...' : 'PDF'}
-          </button>
+          {permissions.export && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={Boolean(exporting) || filtered.length === 0}
+                onClick={() => handleExport('excel')}
+              >
+                <FileSpreadsheet size={15} />
+                {exporting === 'excel' ? 'Generating...' : 'Excel (.xlsx)'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={Boolean(exporting) || filtered.length === 0}
+                onClick={() => handleExport('csv')}
+              >
+                <Download size={15} /> CSV
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={Boolean(exporting) || filtered.length === 0}
+                onClick={() => handleExport('pdf')}
+              >
+                <FileText size={15} />
+                {exporting === 'pdf' ? 'Generating...' : 'PDF'}
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn-primary"
@@ -170,7 +206,11 @@ export default function AdminDirectoryPanel({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, proprietor, phone, location..."
+              placeholder={
+                scope === 'aocpa'
+                  ? 'Search name, Pass ID, mobile, email, district, banker...'
+                  : 'Search name, proprietor, phone, location...'
+              }
             />
             {query && (
               <button
@@ -187,16 +227,18 @@ export default function AdminDirectoryPanel({
           <select
             className="sort-select"
             value={activeGroupFilter}
-            onChange={(e) =>
-              scope === 'local'
-                ? setClusterFilter(e.target.value)
-                : setStateFilter(e.target.value)
-            }
+            onChange={(e) => {
+              if (scope === 'local') setClusterFilter(e.target.value);
+              else if (scope === 'aocpa') setCategoryFilter(e.target.value);
+              else setStateFilter(e.target.value);
+            }}
           >
             <option value="ALL">
               {scope === 'local'
                 ? `All Areas (${groupOptions.length})`
-                : `All States (${groupOptions.length})`}
+                : scope === 'aocpa'
+                  ? `All Categories (${groupOptions.length})`
+                  : `All States (${groupOptions.length})`}
             </option>
             {groupOptions.map(([name, cnt]) => (
               <option key={name} value={name}>
@@ -204,6 +246,21 @@ export default function AdminDirectoryPanel({
               </option>
             ))}
           </select>
+
+          {scope === 'aocpa' && (
+            <select
+              className="sort-select"
+              value={zoneFilter}
+              onChange={(e) => setZoneFilter(e.target.value)}
+            >
+              <option value="ALL">All Zones ({zones.length})</option>
+              {zones.map(([zn, cnt]) => (
+                <option key={zn} value={zn}>
+                  {zn} ({cnt})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="results-bar">
@@ -223,10 +280,11 @@ export default function AdminDirectoryPanel({
         <table className="dir-table">
           <thead>
             <tr>
-              <th>{scope === 'local' ? 'Area' : 'Body'}</th>
-              <th>Company Name</th>
-              <th>Proprietor</th>
-              <th>Location</th>
+              <th>{scope === 'local' ? 'Area' : scope === 'aocpa' ? 'Pass ID' : 'Body'}</th>
+              <th>{scope === 'aocpa' ? 'Name' : 'Company Name'}</th>
+              <th>{scope === 'aocpa' ? 'Category' : 'Proprietor'}</th>
+              <th>{scope === 'aocpa' ? 'Zone / District' : 'Location'}</th>
+              {scope === 'aocpa' && <th>Supporting Banker</th>}
               <th>Mobile</th>
               <th className="th-actions">Actions</th>
             </tr>
@@ -237,13 +295,30 @@ export default function AdminDirectoryPanel({
                 <td>
                   {scope === 'local' ? (
                     <span className="cluster-tag">{m.cluster}</span>
+                  ) : scope === 'aocpa' ? (
+                    <span className="cluster-tag tabular-nums">{m.passId}</span>
                   ) : (
                     <span className="assoc-badge">{m.association}</span>
                   )}
                 </td>
-                <td className="td-strong">{m.companyName}</td>
-                <td>{m.proprietor || <span className="muted-dash">—</span>}</td>
-                <td>{scope === 'local' ? m.address : formatNationalLocation(m)}</td>
+                <td className="td-strong">{scope === 'aocpa' ? m.name : m.companyName}</td>
+                <td>
+                  {scope === 'aocpa' ? (
+                    <span className="assoc-badge">{m.category}</span>
+                  ) : (
+                    m.proprietor || <span className="muted-dash">—</span>
+                  )}
+                </td>
+                <td>
+                  {scope === 'local'
+                    ? m.address
+                    : scope === 'aocpa'
+                      ? [m.zone, m.district].filter(Boolean).join(' · ')
+                      : formatNationalLocation(m)}
+                </td>
+                {scope === 'aocpa' && (
+                  <td>{m.supportingBanker || <span className="muted-dash">—</span>}</td>
+                )}
                 <td className="tabular-nums">{m.mobile || <span className="muted-dash">—</span>}</td>
                 <td>
                   <div className="admin-row-actions">
@@ -286,8 +361,10 @@ export default function AdminDirectoryPanel({
         title="Delete Member"
         message={
           deleteTarget
-            ? `Are you sure you want to permanently remove "${deleteTarget.companyName}" from the ${
-                scope === 'local' ? 'Local' : 'All India'
+            ? `Are you sure you want to permanently remove "${
+                deleteTarget.companyName || deleteTarget.name
+              }" from the ${
+                scope === 'local' ? 'Local' : scope === 'aocpa' ? 'AOCPA' : 'All India'
               } directory?`
             : ''
         }

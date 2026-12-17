@@ -26,6 +26,13 @@ export const LOCAL_CLUSTERS = [
   'Koraput',
 ];
 
+export const AOCPA_CATEGORIES = [
+  'Processors',
+  'Farmers',
+  'Govt. Officials',
+  'Sponsors',
+];
+
 export function normalizeDigits(str) {
   return String(str || '').replace(/\D+/g, '');
 }
@@ -41,7 +48,11 @@ export function matchesQuery(record, rawQuery) {
   const tokens = q.split(/\s+/).filter(Boolean);
   const haystack = [
     record.companyName,
+    record.name,
+    record.passId,
     record.proprietor,
+    record.category,
+    record.zone,
     record.address,
     record.cluster,
     record.city,
@@ -54,6 +65,8 @@ export function matchesQuery(record, rawQuery) {
     record.activity,
     record.association,
     record.associationName,
+    record.supportingBanker,
+    record.registeredAt,
   ]
     .filter(Boolean)
     .join(' ')

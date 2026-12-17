@@ -31,15 +31,28 @@ const NATIONAL_SELECT = `
   page
 `;
 
+const AOCPA_SELECT = `
+  id,
+  pass_id AS "passId",
+  name,
+  mobile,
+  email,
+  category,
+  zone,
+  district,
+  supporting_banker AS "supportingBanker",
+  registered_at AS "registeredAt"
+`;
+
 export function assertValidScope(scope) {
-  if (scope !== 'local' && scope !== 'national') {
-    throw new HttpError(400, 'Scope must be "local" or "national".');
+  if (scope !== 'local' && scope !== 'national' && scope !== 'aocpa') {
+    throw new HttpError(400, 'Scope must be "local", "national", or "aocpa".');
   }
   return scope;
 }
 
 /**
- * Encapsulates persistence for both Local (JCMA) and All India (AICA) directories.
+ * Encapsulates persistence for Local (JCMA), All India (AICA), and AOCPA directories.
  */
 export class MemberRepository {
   constructor(sql) {
@@ -51,11 +64,49 @@ export class MemberRepository {
     if (scope === 'local') {
       return this.sql.query(`SELECT ${LOCAL_SELECT} FROM local_members ORDER BY sl_no ASC`);
     }
-    return this.sql.query(`SELECT ${NATIONAL_SELECT} FROM national_members ORDER BY company_name ASC`);
+    if (scope === 'national') {
+      return this.sql.query(`SELECT ${NATIONAL_SELECT} FROM national_members ORDER BY company_name ASC`);
+    }
+    return this.sql.query(`SELECT ${AOCPA_SELECT} FROM aocpa_members ORDER BY pass_id ASC, name ASC`);
   }
 
   async create(scope, data) {
     assertValidScope(scope);
+
+    if (scope === 'aocpa') {
+      const name = cleanText(data.name || data.companyName, 250);
+      if (!name) throw new HttpError(400, 'Member / Unit Name is required.');
+      const passId =
+        cleanText(data.passId, 60) ||
+        `AOCPA-${Date.now().toString().slice(-6)}-${crypto.randomBytes(1).toString('hex').toUpperCase()}`;
+      const id = `aocpa-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const existing = await this.sql`SELECT id FROM aocpa_members WHERE pass_id = ${passId} LIMIT 1`;
+      if (existing.length > 0) {
+        throw new HttpError(409, `Pass ID "${passId}" already exists.`);
+      }
+      const [record] = await this.sql`
+        INSERT INTO aocpa_members (
+          id, pass_id, name, mobile, email, category, zone, district, supporting_banker, registered_at
+        )
+        VALUES (
+          ${id},
+          ${passId},
+          ${name},
+          ${cleanText(data.mobile, 120)},
+          ${cleanText(data.email, 200)},
+          ${cleanText(data.category || 'Processors', 80)},
+          ${cleanText(data.zone, 80)},
+          ${cleanText(data.district, 80)},
+          ${cleanText(data.supportingBanker, 200)},
+          ${cleanText(data.registeredAt || new Date().toLocaleString('en-IN'), 80)}
+        )
+        RETURNING
+          id, pass_id AS "passId", name, mobile, email, category, zone, district,
+          supporting_banker AS "supportingBanker", registered_at AS "registeredAt"
+      `;
+      return record;
+    }
+
     const companyName = cleanText(data.companyName, 250);
     if (!companyName) {
       throw new HttpError(400, 'Company / Industry Name is required.');
@@ -120,6 +171,50 @@ export class MemberRepository {
   async update(scope, id, data, { preserveEmpty = false } = {}) {
     assertValidScope(scope);
     const cleanId = cleanText(id, 120);
+
+    if (scope === 'aocpa') {
+      const name = cleanText(data.name || data.companyName, 250);
+      if (!cleanId || !name) {
+        throw new HttpError(400, 'Member id and Name are required.');
+      }
+
+      const rows = preserveEmpty
+        ? await this.sql`
+            UPDATE aocpa_members
+            SET
+              name = ${name},
+              pass_id = COALESCE(NULLIF(${cleanText(data.passId, 60)}, ''), pass_id),
+              mobile = COALESCE(NULLIF(${cleanText(data.mobile, 120)}, ''), mobile),
+              email = COALESCE(NULLIF(${cleanText(data.email, 200)}, ''), email),
+              category = COALESCE(NULLIF(${cleanText(data.category, 80)}, ''), category),
+              zone = COALESCE(NULLIF(${cleanText(data.zone, 80)}, ''), zone),
+              district = COALESCE(NULLIF(${cleanText(data.district, 80)}, ''), district),
+              supporting_banker = COALESCE(NULLIF(${cleanText(data.supportingBanker, 200)}, ''), supporting_banker)
+            WHERE id = ${cleanId}
+            RETURNING
+              id, pass_id AS "passId", name, mobile, email, category, zone, district,
+              supporting_banker AS "supportingBanker", registered_at AS "registeredAt"
+          `
+        : await this.sql`
+            UPDATE aocpa_members
+            SET
+              name = ${name},
+              pass_id = COALESCE(NULLIF(${cleanText(data.passId, 60)}, ''), pass_id),
+              mobile = ${cleanText(data.mobile, 120)},
+              email = ${cleanText(data.email, 200)},
+              category = ${cleanText(data.category || 'Processors', 80)},
+              zone = ${cleanText(data.zone, 80)},
+              district = ${cleanText(data.district, 80)},
+              supporting_banker = ${cleanText(data.supportingBanker, 200)}
+            WHERE id = ${cleanId}
+            RETURNING
+              id, pass_id AS "passId", name, mobile, email, category, zone, district,
+              supporting_banker AS "supportingBanker", registered_at AS "registeredAt"
+          `;
+      if (rows.length === 0) throw new HttpError(404, 'AOCPA member not found.');
+      return rows[0];
+    }
+
     const companyName = cleanText(data.companyName, 250);
     if (!cleanId || !companyName) {
       throw new HttpError(400, 'Member id and Company Name are required.');
@@ -210,10 +305,14 @@ export class MemberRepository {
     const cleanId = cleanText(id, 120);
     if (!cleanId) throw new HttpError(400, 'Member id is required.');
 
-    const deleted =
-      scope === 'local'
-        ? await this.sql`DELETE FROM local_members WHERE id = ${cleanId} RETURNING id`
-        : await this.sql`DELETE FROM national_members WHERE id = ${cleanId} RETURNING id`;
+    let deleted = [];
+    if (scope === 'local') {
+      deleted = await this.sql`DELETE FROM local_members WHERE id = ${cleanId} RETURNING id`;
+    } else if (scope === 'national') {
+      deleted = await this.sql`DELETE FROM national_members WHERE id = ${cleanId} RETURNING id`;
+    } else {
+      deleted = await this.sql`DELETE FROM aocpa_members WHERE id = ${cleanId} RETURNING id`;
+    }
 
     if (deleted.length === 0) throw new HttpError(404, 'Member not found.');
     return deleted[0];

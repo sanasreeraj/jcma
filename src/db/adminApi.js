@@ -57,6 +57,13 @@ export function createAdmin(payload) {
   });
 }
 
+export function updateAdminPermissions(id, payload) {
+  return apiJson('/api/admins', {
+    method: 'PATCH',
+    body: JSON.stringify({ id, ...payload }),
+  });
+}
+
 export function deleteAdmin(id) {
   return apiJson(`/api/admins?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

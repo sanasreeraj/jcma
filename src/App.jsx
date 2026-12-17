@@ -16,6 +16,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [localMembers, setLocalMembers] = useState([]);
   const [nationalMembers, setNationalMembers] = useState([]);
+  const [aocpaMembers, setAocpaMembers] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [quickQuery, setQuickQuery] = useState('');
@@ -27,6 +28,7 @@ export default function App() {
     const res = await loadDirectories();
     setLocalMembers(res.localMembers);
     setNationalMembers(res.nationalMembers);
+    setAocpaMembers(res.aocpaMembers || []);
   }, []);
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export default function App() {
         if (!active) return;
         setLocalMembers(res.localMembers);
         setNationalMembers(res.nationalMembers);
+        setAocpaMembers(res.aocpaMembers || []);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -85,6 +88,7 @@ export default function App() {
       <AdminPortal
         localMembers={localMembers}
         nationalMembers={nationalMembers}
+        aocpaMembers={aocpaMembers}
         onRefreshDirectories={refreshDirectories}
         onBackToSite={handleExitAdmin}
       />
@@ -124,6 +128,15 @@ export default function App() {
 
             <button
               type="button"
+              className={activeTab === 'aocpa' ? 'tab-btn active' : 'tab-btn'}
+              onClick={() => handleNavigate('aocpa')}
+            >
+              <span>AOCPA</span>
+              <span className="tab-count">{aocpaMembers.length}</span>
+            </button>
+
+            <button
+              type="button"
               className={activeTab === 'national' ? 'tab-btn active' : 'tab-btn'}
               onClick={() => handleNavigate('national')}
             >
@@ -154,6 +167,7 @@ export default function App() {
               <HomeTab
                 localMembers={localMembers}
                 nationalMembers={nationalMembers}
+                aocpaMembers={aocpaMembers}
                 onNavigate={handleNavigate}
                 onQuickSearch={handleQuickSearch}
               />
@@ -166,6 +180,16 @@ export default function App() {
                 initialQuery={quickQuery}
                 initialFilters={quickFilters}
                 onRequestChange={() => handleRequestChange('local')}
+              />
+            )}
+
+            {activeTab === 'aocpa' && (
+              <DirectoryView
+                mode="aocpa"
+                members={aocpaMembers}
+                initialQuery={quickQuery}
+                initialFilters={quickFilters}
+                onRequestChange={() => handleRequestChange('aocpa')}
               />
             )}
 
@@ -184,6 +208,7 @@ export default function App() {
                 key={contactScope}
                 localMembers={localMembers}
                 nationalMembers={nationalMembers}
+                aocpaMembers={aocpaMembers}
                 initialScope={contactScope}
                 onOpenNotice={() => setShowNotice(true)}
               />

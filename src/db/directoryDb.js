@@ -1,7 +1,8 @@
 const DB_NAME = 'jcma_directory_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_LOCAL = 'local_members';
 const STORE_NATIONAL = 'national_members';
+const STORE_AOCPA = 'aocpa_members';
 const STORE_META = 'meta';
 
 function reqToPromise(req) {
@@ -20,7 +21,7 @@ function txDone(tx) {
 }
 
 /**
- * Encapsulates IndexedDB offline read/write operations for the directories.
+ * Encapsulates IndexedDB offline read/write operations for all directories.
  */
 class DirectoryCacheStore {
   open() {
@@ -42,6 +43,11 @@ class DirectoryCacheStore {
           natStore.createIndex('state', 'state', { unique: false });
           natStore.createIndex('association', 'association', { unique: false });
         }
+        if (!db.objectStoreNames.contains(STORE_AOCPA)) {
+          const aocpaStore = db.createObjectStore(STORE_AOCPA, { keyPath: 'id' });
+          aocpaStore.createIndex('category', 'category', { unique: false });
+          aocpaStore.createIndex('zone', 'zone', { unique: false });
+        }
         if (!db.objectStoreNames.contains(STORE_META)) {
           db.createObjectStore(STORE_META, { keyPath: 'key' });
         }
@@ -54,30 +60,39 @@ class DirectoryCacheStore {
   async readDirectories() {
     try {
       const db = await this.open();
-      const tx = db.transaction([STORE_LOCAL, STORE_NATIONAL], 'readonly');
-      const [localRows, natRows] = await Promise.all([
+      const tx = db.transaction([STORE_LOCAL, STORE_NATIONAL, STORE_AOCPA], 'readonly');
+      const [localRows, natRows, aocpaRows] = await Promise.all([
         reqToPromise(tx.objectStore(STORE_LOCAL).getAll()),
         reqToPromise(tx.objectStore(STORE_NATIONAL).getAll()),
+        reqToPromise(tx.objectStore(STORE_AOCPA).getAll()),
       ]);
       localRows.sort((a, b) => (a.slNo || 0) - (b.slNo || 0));
-      return { localMembers: localRows, nationalMembers: natRows };
+      aocpaRows.sort((a, b) => (a.passId || '').localeCompare(b.passId || ''));
+      return { localMembers: localRows, nationalMembers: natRows, aocpaMembers: aocpaRows };
     } catch {
-      return { localMembers: [], nationalMembers: [] };
+      return { localMembers: [], nationalMembers: [], aocpaMembers: [] };
     }
   }
 
-  async writeDirectories(localMembers, nationalMembers) {
+  async writeDirectories(localMembers, nationalMembers, aocpaMembers) {
     try {
       const db = await this.open();
-      const tx = db.transaction([STORE_LOCAL, STORE_NATIONAL, STORE_META], 'readwrite');
+      const tx = db.transaction(
+        [STORE_LOCAL, STORE_NATIONAL, STORE_AOCPA, STORE_META],
+        'readwrite'
+      );
       const localStore = tx.objectStore(STORE_LOCAL);
       const natStore = tx.objectStore(STORE_NATIONAL);
+      const aocpaStore = tx.objectStore(STORE_AOCPA);
 
       await reqToPromise(localStore.clear());
       for (const item of localMembers) localStore.put(item);
 
       await reqToPromise(natStore.clear());
       for (const item of nationalMembers) natStore.put(item);
+
+      await reqToPromise(aocpaStore.clear());
+      for (const item of aocpaMembers) aocpaStore.put(item);
 
       tx.objectStore(STORE_META).put({ key: 'lastSyncedAt', value: Date.now() });
       await txDone(tx);
@@ -101,15 +116,17 @@ async function fetchScope(scope) {
 
 export async function loadDirectories() {
   try {
-    const [localRows, natRows] = await Promise.all([
+    const [localRows, natRows, aocpaRows] = await Promise.all([
       fetchScope('local'),
       fetchScope('national'),
+      fetchScope('aocpa'),
     ]);
-    if (localRows && natRows && (localRows.length > 0 || natRows.length > 0)) {
-      cacheStore.writeDirectories(localRows, natRows);
+    if (localRows && natRows && aocpaRows) {
+      cacheStore.writeDirectories(localRows, natRows, aocpaRows);
       return {
         localMembers: localRows,
         nationalMembers: natRows,
+        aocpaMembers: aocpaRows,
         cloudAvailable: true,
       };
     }

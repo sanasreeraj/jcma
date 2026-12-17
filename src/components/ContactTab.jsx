@@ -5,6 +5,7 @@ import MemberFormFields from './MemberFormFields';
 
 const EMPTY_FORM = {
   companyName: '',
+  name: '',
   proprietor: '',
   mobile: '',
   cluster: 'Jeypore',
@@ -16,6 +17,11 @@ const EMPTY_FORM = {
   website: '',
   activity: '',
   association: '',
+  passId: '',
+  category: 'Processors',
+  zone: '',
+  district: '',
+  supportingBanker: '',
   notes: '',
   requesterName: '',
   requesterContact: '',
@@ -24,6 +30,7 @@ const EMPTY_FORM = {
 export default function ContactTab({
   localMembers,
   nationalMembers,
+  aocpaMembers = [],
   initialScope = 'local',
   onOpenNotice,
 }) {
@@ -36,18 +43,20 @@ export default function ContactTab({
   const [error, setError] = useState('');
   const [submittedInfo, setSubmittedInfo] = useState(null);
 
+  const sourceList =
+    scope === 'local' ? localMembers : scope === 'aocpa' ? aocpaMembers : nationalMembers;
+
   const memberOptions = useMemo(() => {
-    const source = scope === 'local' ? localMembers : nationalMembers;
     const q = memberSearch.trim().toLowerCase();
     const list = q
-      ? source.filter((m) =>
-          `${m.companyName} ${m.proprietor} ${m.mobile} ${m.cluster || ''} ${m.city || ''}`
+      ? sourceList.filter((m) =>
+          `${m.companyName || m.name} ${m.passId || ''} ${m.proprietor || ''} ${m.mobile || ''} ${m.cluster || m.district || m.city || ''}`
             .toLowerCase()
             .includes(q)
         )
-      : source;
+      : sourceList;
     return list.slice(0, 60);
-  }, [scope, localMembers, nationalMembers, memberSearch]);
+  }, [sourceList, memberSearch]);
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -55,12 +64,12 @@ export default function ContactTab({
 
   const handleSelectExisting = (memberId) => {
     setTargetMemberId(memberId);
-    const source = scope === 'local' ? localMembers : nationalMembers;
-    const found = source.find((m) => m.id === memberId);
+    const found = sourceList.find((m) => m.id === memberId);
     if (!found) return;
     setForm((prev) => ({
       ...prev,
-      companyName: found.companyName || '',
+      companyName: found.companyName || found.name || '',
+      name: found.name || found.companyName || '',
       proprietor: found.proprietor || '',
       mobile: found.mobile || '',
       cluster: found.cluster || 'Jeypore',
@@ -72,6 +81,11 @@ export default function ContactTab({
       website: found.website || '',
       activity: found.activity || '',
       association: found.association || '',
+      passId: found.passId || '',
+      category: found.category || 'Processors',
+      zone: found.zone || '',
+      district: found.district || '',
+      supportingBanker: found.supportingBanker || '',
     }));
   };
 
@@ -84,8 +98,9 @@ export default function ContactTab({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.companyName.trim()) {
-      setError('Company / Industry Name is required.');
+    const primaryName = (form.companyName || form.name || '').trim();
+    if (!primaryName) {
+      setError('Company / Member Name is required.');
       return;
     }
     setError('');
@@ -96,9 +111,10 @@ export default function ContactTab({
         scope,
         targetMemberId,
         ...form,
+        companyName: primaryName,
       });
       setSubmittedInfo({
-        companyName: form.companyName.trim(),
+        companyName: primaryName,
         requestType,
         mode: res.mode,
       });
@@ -164,6 +180,7 @@ export default function ContactTab({
                 <select value={scope} onChange={(e) => handleScopeChange(e.target.value)}>
                   <option value="local">Local Repository (JCMA)</option>
                   <option value="national">All India Directory (AICA)</option>
+                  <option value="aocpa">AOCPA Directory (Odisha)</option>
                 </select>
               </label>
             </div>
@@ -179,7 +196,7 @@ export default function ContactTab({
                     type="text"
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="Type name or phone to narrow list..."
+                    placeholder="Type name, Pass ID, or phone..."
                     aria-label="Filter existing members"
                   />
                   <select
@@ -190,8 +207,8 @@ export default function ContactTab({
                     <option value="">-- Choose existing record --</option>
                     {memberOptions.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.companyName}
-                        {m.proprietor ? ` (${m.proprietor})` : ''}
+                        {m.companyName || m.name}
+                        {m.passId ? ` (${m.passId})` : m.proprietor ? ` (${m.proprietor})` : ''}
                       </option>
                     ))}
                   </select>
@@ -248,9 +265,9 @@ export default function ContactTab({
             </div>
             <h3>Help Keep This Directory Accurate</h3>
             <p>
-              This ready reckoner serves cashew processors, traders, and industry partners across
-              Koraput and India. Flag any spelling correction, changed phone number, or missing
-              unit here and our admin team will verify and publish it.
+              This ready reckoner serves cashew processors, farmers, traders, and industry partners
+              across Odisha and India. Flag any spelling correction, changed phone number, or
+              missing unit here and our admin team will verify and publish it.
             </p>
           </div>
 

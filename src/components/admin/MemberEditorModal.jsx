@@ -4,11 +4,12 @@ import MemberFormFields from '../MemberFormFields';
 
 function buildInitialState(scope, member) {
   return {
-    companyName: member?.companyName || '',
+    name: member?.name || member?.companyName || '',
+    companyName: member?.companyName || member?.name || '',
     proprietor: member?.proprietor || '',
     address: member?.address || '',
     cluster: member?.cluster || 'Jeypore',
-    district: member?.district || 'Koraput',
+    district: member?.district || (scope === 'local' ? 'Koraput' : ''),
     state: member?.state || (scope === 'local' ? 'Odisha' : ''),
     city: member?.city || '',
     pin: member?.pin || '',
@@ -18,8 +19,18 @@ function buildInitialState(scope, member) {
     activity: member?.activity || '',
     association: member?.association || 'AICA',
     associationName: member?.associationName || '',
+    passId: member?.passId || '',
+    category: member?.category || 'Processors',
+    zone: member?.zone || '',
+    supportingBanker: member?.supportingBanker || '',
   };
 }
+
+const SCOPE_LABELS = {
+  local: 'Local (JCMA)',
+  national: 'All India (AICA)',
+  aocpa: 'AOCPA (Odisha)',
+};
 
 export default function MemberEditorModal({ isOpen, scope, member, onClose, onSave }) {
   const isEditing = Boolean(member?.id);
@@ -51,8 +62,9 @@ export default function MemberEditorModal({ isOpen, scope, member, onClose, onSa
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.companyName.trim()) {
-      setError('Industry / Company Name is required.');
+    const primaryName = (scope === 'aocpa' ? form.name : form.companyName || '').trim();
+    if (!primaryName) {
+      setError(scope === 'aocpa' ? 'Member / Unit Name is required.' : 'Company Name is required.');
       return;
     }
     setError('');
@@ -77,8 +89,7 @@ export default function MemberEditorModal({ isOpen, scope, member, onClose, onSa
       <div className="modal-card modal-card-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>
-            {isEditing ? 'Modify' : 'Add'}{' '}
-            {scope === 'local' ? 'Local (JCMA)' : 'All India (AICA)'} Member
+            {isEditing ? 'Modify' : 'Add'} {SCOPE_LABELS[scope] || 'Directory'} Member
           </h2>
           <button
             type="button"

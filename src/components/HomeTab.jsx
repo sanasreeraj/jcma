@@ -6,6 +6,7 @@ import MemberCard from './MemberCard';
 export default function HomeTab({
   localMembers,
   nationalMembers,
+  aocpaMembers = [],
   onNavigate,
   onQuickSearch,
 }) {
@@ -62,7 +63,9 @@ export default function HomeTab({
               placeholder={
                 heroScope === 'local'
                   ? 'Search JCMA by industry, proprietor, Borigumma, mobile…'
-                  : 'Search All India by company, city, state, PIN, mobile…'
+                  : heroScope === 'aocpa'
+                    ? 'Search AOCPA by name, Pass ID, Ganjam, Koraput, bank…'
+                    : 'Search All India by company, city, state, PIN, mobile…'
               }
               aria-label="Quick directory search"
             />
@@ -83,6 +86,13 @@ export default function HomeTab({
                 onClick={() => setHeroScope('national')}
               >
                 All India ({nationalMembers.length})
+              </button>
+              <button
+                type="button"
+                className={heroScope === 'aocpa' ? 'scope-btn active' : 'scope-btn'}
+                onClick={() => setHeroScope('aocpa')}
+              >
+                AOCPA ({aocpaMembers.length})
               </button>
             </div>
 
@@ -127,6 +137,16 @@ export default function HomeTab({
           <button
             type="button"
             className="metric-item"
+            onClick={() => onNavigate('aocpa')}
+          >
+            <div className="metric-value">{aocpaMembers.length}</div>
+            <div className="metric-label">AOCPA Odisha</div>
+            <div className="metric-sub">Processors, Farmers &amp; Partners</div>
+          </button>
+
+          <button
+            type="button"
+            className="metric-item"
             onClick={() => onNavigate('national')}
           >
             <div className="metric-value">{stateSet.size}</div>
@@ -151,6 +171,9 @@ export default function HomeTab({
           <div className="panel-actions">
             <button className="btn-primary" onClick={() => onNavigate('local')}>
               Open Local Repository <ArrowRight size={15} />
+            </button>
+            <button className="btn-secondary" onClick={() => onNavigate('aocpa')}>
+              AOCPA Odisha
             </button>
             <button className="btn-secondary" onClick={() => onNavigate('national')}>
               All India Directory

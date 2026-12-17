@@ -5,6 +5,45 @@ const SESSION_COOKIE = 'jcma_admin_session';
 const SESSION_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
 const ADMIN_ID_REGEX = /^[a-zA-Z0-9._@+-]{3,100}$/;
 
+export const PERMISSION_KEYS = ['local', 'national', 'aocpa', 'requests', 'export', 'admins'];
+
+export const FULL_PERMISSIONS = {
+  local: true,
+  national: true,
+  aocpa: true,
+  requests: true,
+  export: true,
+  admins: true,
+};
+
+export const DEFAULT_ADMIN_PERMISSIONS = {
+  local: true,
+  national: true,
+  aocpa: true,
+  requests: true,
+  export: true,
+  admins: false,
+};
+
+export function normalizePermissions(raw, role = 'admin') {
+  if (role === 'superadmin') return { ...FULL_PERMISSIONS };
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const result = {};
+  for (const key of PERMISSION_KEYS) {
+    result[key] =
+      source[key] !== undefined ? Boolean(source[key]) : DEFAULT_ADMIN_PERMISSIONS[key];
+  }
+  return result;
+}
+
+export function hasPermission(admin, permissionKey) {
+  if (!admin) return false;
+  if (admin.role === 'superadmin') return true;
+  if (!permissionKey) return true;
+  const perms = normalizePermissions(admin.permissions, admin.role);
+  return Boolean(perms[permissionKey]);
+}
+
 export function assertValidAdminCredentials(adminId, password) {
   if (!ADMIN_ID_REGEX.test(adminId)) {
     throw new HttpError(
@@ -136,19 +175,28 @@ export async function getAuthenticatedAdmin(req, sql) {
       admin_id AS "adminId",
       display_name AS "displayName",
       role,
+      permissions,
       created_at AS "createdAt",
       last_login_at AS "lastLoginAt"
     FROM admins
     WHERE id = ${payload.id}
     LIMIT 1
   `;
-  return rows[0] || null;
+  if (!rows[0]) return null;
+  return {
+    ...rows[0],
+    permissions: normalizePermissions(rows[0].permissions, rows[0].role),
+  };
 }
 
-export async function requireAdmin(req, res, sql) {
+export async function requireAdmin(req, res, sql, requiredPermission = null) {
   const admin = await getAuthenticatedAdmin(req, sql);
   if (!admin) {
     res.status(401).json({ error: 'Admin authentication required.' });
+    return null;
+  }
+  if (requiredPermission && !hasPermission(admin, requiredPermission)) {
+    res.status(403).json({ error: `Permission denied: "${requiredPermission}" access required.` });
     return null;
   }
   return admin;

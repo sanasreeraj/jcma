@@ -20,12 +20,21 @@ export function useDirectoryFilter(
   { scope, initialQuery = '', initialFilters = {} }
 ) {
   const isLocal = scope === 'local';
+  const isNational = scope === 'national';
+  const isAocpa = scope === 'aocpa';
+
   const [query, setQuery] = useState(initialQuery);
   const [clusterFilter, setClusterFilter] = useState(initialFilters.cluster || 'ALL');
   const [stateFilter, setStateFilter] = useState(initialFilters.state || 'ALL');
   const [assocFilter, setAssocFilter] = useState(initialFilters.association || 'ALL');
   const [activityFilter, setActivityFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState(isLocal ? 'default' : 'companyName');
+
+  const [categoryFilter, setCategoryFilter] = useState(initialFilters.category || 'ALL');
+  const [zoneFilter, setZoneFilter] = useState(initialFilters.zone || 'ALL');
+  const [districtFilter, setDistrictFilter] = useState(initialFilters.district || 'ALL');
+  const [bankerFilter, setBankerFilter] = useState('ALL');
+
+  const [sortBy, setSortBy] = useState(isNational ? 'companyName' : 'default');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -33,22 +42,44 @@ export function useDirectoryFilter(
     setClusterFilter(initialFilters.cluster || 'ALL');
     setStateFilter(initialFilters.state || 'ALL');
     setAssocFilter(initialFilters.association || 'ALL');
+    setCategoryFilter(initialFilters.category || 'ALL');
+    setZoneFilter(initialFilters.zone || 'ALL');
+    setDistrictFilter(initialFilters.district || 'ALL');
     setPage(1);
-  }, [initialQuery, initialFilters.cluster, initialFilters.state, initialFilters.association]);
+  }, [
+    initialQuery,
+    initialFilters.cluster,
+    initialFilters.state,
+    initialFilters.association,
+    initialFilters.category,
+    initialFilters.zone,
+    initialFilters.district,
+  ]);
 
-  const { clusters, states, associations } = useMemo(() => {
+  const { clusters, states, associations, categories, zones, districts } = useMemo(() => {
     const clMap = {};
     const stMap = {};
     const asMap = {};
+    const catMap = {};
+    const znMap = {};
+    const dtMap = {};
+
     for (const m of members) {
       if (m.cluster) clMap[m.cluster] = (clMap[m.cluster] || 0) + 1;
       if (m.state) stMap[m.state] = (stMap[m.state] || 0) + 1;
       if (m.association) asMap[m.association] = (asMap[m.association] || 0) + 1;
+      if (m.category) catMap[m.category] = (catMap[m.category] || 0) + 1;
+      if (m.zone) znMap[m.zone] = (znMap[m.zone] || 0) + 1;
+      if (m.district) dtMap[m.district] = (dtMap[m.district] || 0) + 1;
     }
+    const sortDesc = (map) => Object.entries(map).sort((a, b) => b[1] - a[1]);
     return {
-      clusters: Object.entries(clMap).sort((a, b) => b[1] - a[1]),
-      states: Object.entries(stMap).sort((a, b) => b[1] - a[1]),
-      associations: Object.entries(asMap).sort((a, b) => b[1] - a[1]),
+      clusters: sortDesc(clMap),
+      states: sortDesc(stMap),
+      associations: sortDesc(asMap),
+      categories: sortDesc(catMap),
+      zones: sortDesc(znMap),
+      districts: sortDesc(dtMap),
     };
   }, [members]);
 
@@ -56,18 +87,40 @@ export function useDirectoryFilter(
     const activityRule = ACTIVITY_FILTERS.find((f) => f.value === activityFilter);
     const list = members.filter((m) => {
       if (isLocal && clusterFilter !== 'ALL' && m.cluster !== clusterFilter) return false;
-      if (!isLocal) {
+
+      if (isNational) {
         if (stateFilter !== 'ALL' && m.state !== stateFilter) return false;
         if (assocFilter !== 'ALL' && m.association !== assocFilter) return false;
         if (activityRule && !(m.activity || '').toLowerCase().includes(activityRule.match)) {
           return false;
         }
       }
+
+      if (isAocpa) {
+        if (categoryFilter !== 'ALL' && m.category !== categoryFilter) return false;
+        if (zoneFilter !== 'ALL' && m.zone !== zoneFilter) return false;
+        if (districtFilter !== 'ALL' && m.district !== districtFilter) return false;
+        if (bankerFilter === 'WITH_BANKER' && !(m.supportingBanker || '').trim()) return false;
+        if (bankerFilter === 'NO_BANKER' && (m.supportingBanker || '').trim()) return false;
+      }
+
       return matchesQuery(m, query);
     });
 
     list.sort((a, b) => {
-      if (sortBy === 'default') return (a.slNo || 0) - (b.slNo || 0);
+      if (sortBy === 'default') {
+        if (isAocpa) return (a.passId || '').localeCompare(b.passId || '');
+        return (a.slNo || 0) - (b.slNo || 0);
+      }
+      if (sortBy === 'name') {
+        return (a.name || a.companyName || '').localeCompare(b.name || b.companyName || '');
+      }
+      if (sortBy === 'district') {
+        return (a.district || '').localeCompare(b.district || '');
+      }
+      if (sortBy === 'category') {
+        return (a.category || '').localeCompare(b.category || '');
+      }
       if (sortBy === 'proprietor') {
         return (a.proprietor || '').localeCompare(b.proprietor || '');
       }
@@ -76,17 +129,23 @@ export function useDirectoryFilter(
         const locB = isLocal ? b.address : `${b.state} ${b.city}`;
         return (locA || '').localeCompare(locB || '');
       }
-      return (a.companyName || '').localeCompare(b.companyName || '');
+      return (a.companyName || a.name || '').localeCompare(b.companyName || b.name || '');
     });
 
     return list;
   }, [
     members,
     isLocal,
+    isNational,
+    isAocpa,
     clusterFilter,
     stateFilter,
     assocFilter,
     activityFilter,
+    categoryFilter,
+    zoneFilter,
+    districtFilter,
+    bankerFilter,
     query,
     sortBy,
   ]);
@@ -103,7 +162,11 @@ export function useDirectoryFilter(
     clusterFilter !== 'ALL' ||
     stateFilter !== 'ALL' ||
     assocFilter !== 'ALL' ||
-    activityFilter !== 'ALL';
+    activityFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
+    zoneFilter !== 'ALL' ||
+    districtFilter !== 'ALL' ||
+    bankerFilter !== 'ALL';
 
   const clearAllFilters = () => {
     setQuery('');
@@ -111,6 +174,10 @@ export function useDirectoryFilter(
     setStateFilter('ALL');
     setAssocFilter('ALL');
     setActivityFilter('ALL');
+    setCategoryFilter('ALL');
+    setZoneFilter('ALL');
+    setDistrictFilter('ALL');
+    setBankerFilter('ALL');
     setPage(1);
   };
 
@@ -140,6 +207,26 @@ export function useDirectoryFilter(
       setActivityFilter(next);
       setPage(1);
     },
+    categoryFilter,
+    setCategoryFilter: (next) => {
+      setCategoryFilter(next);
+      setPage(1);
+    },
+    zoneFilter,
+    setZoneFilter: (next) => {
+      setZoneFilter(next);
+      setPage(1);
+    },
+    districtFilter,
+    setDistrictFilter: (next) => {
+      setDistrictFilter(next);
+      setPage(1);
+    },
+    bankerFilter,
+    setBankerFilter: (next) => {
+      setBankerFilter(next);
+      setPage(1);
+    },
     sortBy,
     setSortBy,
     page: safePage,
@@ -150,6 +237,9 @@ export function useDirectoryFilter(
     clusters,
     states,
     associations,
+    categories,
+    zones,
+    districts,
     hasActiveFilters,
     clearAllFilters,
   };

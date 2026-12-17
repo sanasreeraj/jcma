@@ -4,15 +4,89 @@ import HighlightText from './HighlightText';
 import PhoneActions from './PhoneActions';
 
 /**
- * Compact table view shared between Local (JCMA) and National (AICA) directories.
+ * Compact table view shared across Local (JCMA), National (AICA), and AOCPA directories.
  */
 export default function MemberTable({
   members,
-  isLocal,
+  mode,
+  isLocal: isLocalProp,
   query,
   copiedKey,
   onCopy,
 }) {
+  const effectiveMode = mode || (isLocalProp ? 'local' : 'national');
+  const isLocal = effectiveMode === 'local';
+  const isAocpa = effectiveMode === 'aocpa';
+
+  if (isAocpa) {
+    return (
+      <div className="table-scroll-wrap">
+        <table className="dir-table">
+          <thead>
+            <tr>
+              <th>Pass ID</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th>Zone / District</th>
+              <th>Supporting Banker</th>
+              <th>Mobile / WhatsApp</th>
+              <th>Email</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <tr key={m.id}>
+                <td className="tabular-nums">
+                  <span className="cluster-tag">
+                    <HighlightText text={m.passId} query={query} />
+                  </span>
+                </td>
+                <td className="td-strong">
+                  <HighlightText text={m.name} query={query} />
+                </td>
+                <td>
+                  <span className="assoc-badge">
+                    <HighlightText text={m.category} query={query} />
+                  </span>
+                </td>
+                <td>
+                  <HighlightText
+                    text={[m.zone, m.district].filter(Boolean).join(' · ')}
+                    query={query}
+                  />
+                </td>
+                <td>
+                  {m.supportingBanker ? (
+                    <HighlightText text={m.supportingBanker} query={query} />
+                  ) : (
+                    <span className="muted-dash">—</span>
+                  )}
+                </td>
+                <td>
+                  <PhoneActions
+                    rawMobile={m.mobile}
+                    query={query}
+                    copiedKey={copiedKey}
+                    onCopy={onCopy}
+                  />
+                </td>
+                <td>
+                  {m.email ? (
+                    <a href={`mailto:${m.email}`} className="table-link">
+                      <HighlightText text={m.email} query={query} />
+                    </a>
+                  ) : (
+                    <span className="muted-dash">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   return (
     <div className="table-scroll-wrap">
       <table className="dir-table">

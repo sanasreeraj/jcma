@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import { parseBody, cleanText } from './_lib/db.js';
 import {
-  hashPassword,
-  verifyPassword,
   assertValidAdminCredentials,
+  FULL_PERMISSIONS,
+  hashPassword,
+  normalizePermissions,
+  verifyPassword,
   createSessionToken,
   setSessionCookie,
   clearSessionCookie,
@@ -55,14 +57,27 @@ export default withApiHandler(async (req, res, sql) => {
 
     const id = `adm-${crypto.randomUUID()}`;
     const [admin] = await sql`
-      INSERT INTO admins (id, admin_id, display_name, password_hash, role, created_by, last_login_at)
-      VALUES (${id}, ${adminId}, ${displayName}, ${hashPassword(password)}, 'superadmin', 'system', NOW())
+      INSERT INTO admins (id, admin_id, display_name, password_hash, role, permissions, created_by, last_login_at)
+      VALUES (
+        ${id},
+        ${adminId},
+        ${displayName},
+        ${hashPassword(password)},
+        'superadmin',
+        ${JSON.stringify(FULL_PERMISSIONS)}::jsonb,
+        'system',
+        NOW()
+      )
       RETURNING
-        id, admin_id AS "adminId", display_name AS "displayName", role,
+        id, admin_id AS "adminId", display_name AS "displayName", role, permissions,
         created_at AS "createdAt", last_login_at AS "lastLoginAt"
     `;
-    setSessionCookie(req, res, createSessionToken(admin));
-    return res.status(201).json({ authenticated: true, needsBootstrap: false, admin });
+    const normalized = {
+      ...admin,
+      permissions: normalizePermissions(admin.permissions, admin.role),
+    };
+    setSessionCookie(req, res, createSessionToken(normalized));
+    return res.status(201).json({ authenticated: true, needsBootstrap: false, admin: normalized });
   }
 
   if (action === 'login') {
@@ -87,11 +102,15 @@ export default withApiHandler(async (req, res, sql) => {
       SET last_login_at = NOW()
       WHERE id = ${found.id}
       RETURNING
-        id, admin_id AS "adminId", display_name AS "displayName", role,
+        id, admin_id AS "adminId", display_name AS "displayName", role, permissions,
         created_at AS "createdAt", last_login_at AS "lastLoginAt"
     `;
-    setSessionCookie(req, res, createSessionToken(admin));
-    return res.status(200).json({ authenticated: true, admin });
+    const normalized = {
+      ...admin,
+      permissions: normalizePermissions(admin.permissions, admin.role),
+    };
+    setSessionCookie(req, res, createSessionToken(normalized));
+    return res.status(200).json({ authenticated: true, admin: normalized });
   }
 
   if (action === 'change-password') {
