@@ -1,23 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import HomeTab from './components/HomeTab';
 import DirectoryView from './components/DirectoryView';
-import AddMemberModal from './components/AddMemberModal';
-import {
-  loadDirectories,
-  addLocalMember,
-  resetLocalDatabase,
-} from './db/directoryDb';
+import ContactTab from './components/ContactTab';
+import NoticeModal from './components/NoticeModal';
+import AdminPortal from './components/admin/AdminPortal';
+import { loadDirectories } from './db/directoryDb';
+
+function checkIsAdminPath() {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.replace(/\/+$/, '') === '/admin';
+}
 
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState(checkIsAdminPath);
   const [activeTab, setActiveTab] = useState('home');
   const [localMembers, setLocalMembers] = useState([]);
   const [nationalMembers, setNationalMembers] = useState([]);
-  const [cloudAvailable, setCloudAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [quickQuery, setQuickQuery] = useState('');
   const [quickFilters, setQuickFilters] = useState({});
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [contactScope, setContactScope] = useState('local');
+  const [showNotice, setShowNotice] = useState(() => !checkIsAdminPath());
+
+  const refreshDirectories = useCallback(async () => {
+    const res = await loadDirectories();
+    setLocalMembers(res.localMembers);
+    setNationalMembers(res.nationalMembers);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -26,7 +36,6 @@ export default function App() {
         if (!active) return;
         setLocalMembers(res.localMembers);
         setNationalMembers(res.nationalMembers);
-        setCloudAvailable(res.cloudAvailable);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -34,6 +43,14 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(checkIsAdminPath());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const handleNavigate = (tab) => {
@@ -50,21 +67,32 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSaveLocalMember = async (entry) => {
-    const record = await addLocalMember(entry, localMembers.length, cloudAvailable);
-    setLocalMembers((prev) => [...prev, record]);
+  const handleRequestChange = (scope = 'local') => {
+    setContactScope(scope);
+    setActiveTab('contact');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleResetLocal = async () => {
-    const restored = await resetLocalDatabase();
-    setLocalMembers(restored);
+  const handleExitAdmin = () => {
+    window.history.pushState({}, '', '/');
+    setIsAdminRoute(false);
+    setActiveTab('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const hasCustomLocal = localMembers.some((m) => m.isCustom);
+  if (isAdminRoute) {
+    return (
+      <AdminPortal
+        localMembers={localMembers}
+        nationalMembers={nationalMembers}
+        onRefreshDirectories={refreshDirectories}
+        onBackToSite={handleExitAdmin}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
-      {/* Frosted Apple-Style Navigation */}
       <header className="top-nav-wrap">
         <div className="top-nav">
           <button
@@ -73,11 +101,7 @@ export default function App() {
             onClick={() => handleNavigate('home')}
             aria-label="JCMA Home"
           >
-            <img
-              src="/jcma-logo.png"
-              alt="JCMA"
-              className="brand-logo"
-            />
+            <img src="/jcma-logo.png" alt="JCMA" className="brand-logo" />
           </button>
 
           <nav className="tab-bar" aria-label="Main Navigation">
@@ -106,11 +130,18 @@ export default function App() {
               <span>All India</span>
               <span className="tab-count">{nationalMembers.length}</span>
             </button>
+
+            <button
+              type="button"
+              className={activeTab === 'contact' ? 'tab-btn active' : 'tab-btn'}
+              onClick={() => handleNavigate('contact')}
+            >
+              <span>Contact</span>
+            </button>
           </nav>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="main-content">
         {loading ? (
           <div className="loading-panel">
@@ -134,9 +165,7 @@ export default function App() {
                 members={localMembers}
                 initialQuery={quickQuery}
                 initialFilters={quickFilters}
-                onAddLocalMember={() => setShowAddModal(true)}
-                onResetLocalDb={handleResetLocal}
-                hasCustomLocal={hasCustomLocal}
+                onRequestChange={() => handleRequestChange('local')}
               />
             )}
 
@@ -146,17 +175,29 @@ export default function App() {
                 members={nationalMembers}
                 initialQuery={quickQuery}
                 initialFilters={quickFilters}
+                onRequestChange={() => handleRequestChange('national')}
+              />
+            )}
+
+            {activeTab === 'contact' && (
+              <ContactTab
+                key={contactScope}
+                localMembers={localMembers}
+                nationalMembers={nationalMembers}
+                initialScope={contactScope}
+                onOpenNotice={() => setShowNotice(true)}
               />
             )}
           </>
         )}
       </main>
 
-      {/* Minimal Footer */}
       <footer className="site-footer">
         <div className="footer-inner">
           <div className="footer-credit">
-            <span>Developed by <strong>Sana Sreeraj</strong></span>
+            <span>
+              Developed by <strong>Sana Sreeraj</strong>
+            </span>
           </div>
           <div className="footer-socials" aria-label="Developer social links">
             <a
@@ -187,10 +228,10 @@ export default function App() {
         </div>
       </footer>
 
-      <AddMemberModal
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onSave={handleSaveLocalMember}
+      <NoticeModal
+        isOpen={showNotice}
+        onClose={() => setShowNotice(false)}
+        onGoToContact={() => handleRequestChange('local')}
       />
     </div>
   );

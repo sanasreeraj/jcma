@@ -1,66 +1,64 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   X,
   LayoutGrid,
   Table as TableIcon,
-  Plus,
-  RotateCcw,
-  ChevronLeft,
-  ChevronRight,
+  FileEdit,
   Filter,
 } from 'lucide-react';
-import { matchesQuery } from '../utils/directory';
+import {
+  ACTIVITY_FILTERS,
+  DIRECTORY_PAGE_SIZE,
+  useDirectoryFilter,
+} from '../hooks/useDirectoryFilter';
 import MemberCard from './MemberCard';
 import MemberTable from './MemberTable';
-
-const PAGE_SIZE = 30;
-
-const ACTIVITY_FILTERS = [
-  { value: 'processor', label: 'Processors', match: 'process' },
-  { value: 'exporter', label: 'Exporters', match: 'export' },
-  { value: 'trader', label: 'Traders', match: 'trad' },
-  { value: 'importer', label: 'Importers', match: 'import' },
-  { value: 'broker', label: 'Brokers', match: 'brok' },
-  { value: 'agent', label: 'Agents', match: 'agent' },
-];
+import PaginationBar from './PaginationBar';
 
 export default function DirectoryView({
   mode,
   members,
   initialQuery = '',
   initialFilters = {},
-  onAddLocalMember,
-  onResetLocalDb,
-  hasCustomLocal,
+  onRequestChange,
 }) {
   const isLocal = mode === 'local';
-
-  const [query, setQuery] = useState(initialQuery);
-  const [clusterFilter, setClusterFilter] = useState(initialFilters.cluster || 'ALL');
-  const [stateFilter, setStateFilter] = useState(initialFilters.state || 'ALL');
-  const [assocFilter, setAssocFilter] = useState(initialFilters.association || 'ALL');
-  const [activityFilter, setActivityFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState(isLocal ? 'default' : 'companyName');
   const [viewMode, setViewMode] = useState('cards');
-  const [page, setPage] = useState(1);
   const [copiedKey, setCopiedKey] = useState('');
   const copyTimerRef = useRef(null);
   const searchInputRef = useRef(null);
   const topRef = useRef(null);
 
+  const {
+    query,
+    setQuery,
+    clusterFilter,
+    setClusterFilter,
+    stateFilter,
+    setStateFilter,
+    assocFilter,
+    setAssocFilter,
+    activityFilter,
+    setActivityFilter,
+    sortBy,
+    setSortBy,
+    page,
+    setPage,
+    totalPages,
+    filtered,
+    pageItems,
+    clusters,
+    states,
+    associations,
+    hasActiveFilters,
+    clearAllFilters,
+  } = useDirectoryFilter(members, { scope: mode, initialQuery, initialFilters });
+
   const goToPage = (nextPage) => {
     setPage(nextPage);
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-
-  useEffect(() => {
-    setQuery(initialQuery || '');
-    setClusterFilter(initialFilters.cluster || 'ALL');
-    setStateFilter(initialFilters.state || 'ALL');
-    setAssocFilter(initialFilters.association || 'ALL');
-    setPage(1);
-  }, [initialQuery, initialFilters.cluster, initialFilters.state, initialFilters.association]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -81,68 +79,6 @@ export default function DirectoryView({
     };
   }, []);
 
-  const { clusters, states, associations } = useMemo(() => {
-    const clMap = {};
-    const stMap = {};
-    const asMap = {};
-    for (const m of members) {
-      if (m.cluster) clMap[m.cluster] = (clMap[m.cluster] || 0) + 1;
-      if (m.state) stMap[m.state] = (stMap[m.state] || 0) + 1;
-      if (m.association) asMap[m.association] = (asMap[m.association] || 0) + 1;
-    }
-    return {
-      clusters: Object.entries(clMap).sort((a, b) => b[1] - a[1]),
-      states: Object.entries(stMap).sort((a, b) => b[1] - a[1]),
-      associations: Object.entries(asMap).sort((a, b) => b[1] - a[1]),
-    };
-  }, [members]);
-
-  const filtered = useMemo(() => {
-    const activityRule = ACTIVITY_FILTERS.find((f) => f.value === activityFilter);
-    const list = members.filter((m) => {
-      if (isLocal && clusterFilter !== 'ALL' && m.cluster !== clusterFilter) return false;
-      if (!isLocal) {
-        if (stateFilter !== 'ALL' && m.state !== stateFilter) return false;
-        if (assocFilter !== 'ALL' && m.association !== assocFilter) return false;
-        if (activityRule && !(m.activity || '').toLowerCase().includes(activityRule.match)) {
-          return false;
-        }
-      }
-      return matchesQuery(m, query);
-    });
-
-    list.sort((a, b) => {
-      if (sortBy === 'default') return (a.slNo || 0) - (b.slNo || 0);
-      if (sortBy === 'proprietor') {
-        return (a.proprietor || '').localeCompare(b.proprietor || '');
-      }
-      if (sortBy === 'location') {
-        const locA = isLocal ? a.address : `${a.state} ${a.city}`;
-        const locB = isLocal ? b.address : `${b.state} ${b.city}`;
-        return (locA || '').localeCompare(locB || '');
-      }
-      return (a.companyName || '').localeCompare(b.companyName || '');
-    });
-
-    return list;
-  }, [
-    members,
-    isLocal,
-    clusterFilter,
-    stateFilter,
-    assocFilter,
-    activityFilter,
-    query,
-    sortBy,
-  ]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageItems = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, safePage]);
-
   const handleCopy = (textToCopy, key) => {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(textToCopy);
@@ -150,34 +86,6 @@ export default function DirectoryView({
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopiedKey(''), 1500);
   };
-
-  const clearAllFilters = () => {
-    setQuery('');
-    setClusterFilter('ALL');
-    setStateFilter('ALL');
-    setAssocFilter('ALL');
-    setActivityFilter('ALL');
-    setPage(1);
-  };
-
-  const hasActiveFilters =
-    query.trim() !== '' ||
-    clusterFilter !== 'ALL' ||
-    stateFilter !== 'ALL' ||
-    assocFilter !== 'ALL' ||
-    activityFilter !== 'ALL';
-
-  const pageNumbers = useMemo(
-    () =>
-      Array.from({ length: totalPages }, (_, i) => i + 1)
-        .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 2)
-        .reduce((acc, p, idx, arr) => {
-          if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...');
-          acc.push(p);
-          return acc;
-        }, []),
-    [totalPages, safePage]
-  );
 
   return (
     <div className="directory-container" ref={topRef}>
@@ -198,23 +106,11 @@ export default function DirectoryView({
           </p>
         </div>
 
-        {isLocal && (onAddLocalMember || (hasCustomLocal && onResetLocalDb)) && (
+        {onRequestChange && (
           <div className="dir-header-actions">
-            {onAddLocalMember && (
-              <button type="button" className="btn-primary" onClick={onAddLocalMember}>
-                <Plus size={16} /> Add Member
-              </button>
-            )}
-            {hasCustomLocal && onResetLocalDb && (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={onResetLocalDb}
-                title="Restore original JCMA Master List"
-              >
-                <RotateCcw size={15} /> Reset
-              </button>
-            )}
+            <button type="button" className="btn-secondary" onClick={onRequestChange}>
+              <FileEdit size={15} /> Request Add / Change
+            </button>
           </div>
         )}
       </div>
@@ -227,10 +123,7 @@ export default function DirectoryView({
               ref={searchInputRef}
               type="text"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 isLocal
                   ? 'Search anything: industry name, proprietor, mobile number, Borigumma, Ambaguda... (Press /)'
@@ -242,10 +135,7 @@ export default function DirectoryView({
               <button
                 type="button"
                 className="clear-btn"
-                onClick={() => {
-                  setQuery('');
-                  setPage(1);
-                }}
+                onClick={() => setQuery('')}
                 aria-label="Clear search"
               >
                 <X size={16} />
@@ -279,10 +169,7 @@ export default function DirectoryView({
               <button
                 type="button"
                 className={clusterFilter === 'ALL' ? 'filter-pill active' : 'filter-pill'}
-                onClick={() => {
-                  setClusterFilter('ALL');
-                  setPage(1);
-                }}
+                onClick={() => setClusterFilter('ALL')}
               >
                 All Areas ({members.length})
               </button>
@@ -291,10 +178,7 @@ export default function DirectoryView({
                   key={cl}
                   type="button"
                   className={clusterFilter === cl ? 'filter-pill active' : 'filter-pill'}
-                  onClick={() => {
-                    setClusterFilter(cl);
-                    setPage(1);
-                  }}
+                  onClick={() => setClusterFilter(cl)}
                 >
                   {cl} ({cnt})
                 </button>
@@ -306,10 +190,7 @@ export default function DirectoryView({
                 <Filter size={14} />
                 <select
                   value={stateFilter}
-                  onChange={(e) => {
-                    setStateFilter(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => setStateFilter(e.target.value)}
                   aria-label="Filter by state"
                 >
                   <option value="ALL">All States ({states.length})</option>
@@ -324,10 +205,7 @@ export default function DirectoryView({
               <div className="select-wrap">
                 <select
                   value={assocFilter}
-                  onChange={(e) => {
-                    setAssocFilter(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => setAssocFilter(e.target.value)}
                   aria-label="Filter by association"
                 >
                   <option value="ALL">All Associations ({associations.length})</option>
@@ -342,10 +220,7 @@ export default function DirectoryView({
               <div className="select-wrap">
                 <select
                   value={activityFilter}
-                  onChange={(e) => {
-                    setActivityFilter(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => setActivityFilter(e.target.value)}
                   aria-label="Filter by business activity"
                 >
                   <option value="ALL">All Activities</option>
@@ -378,8 +253,8 @@ export default function DirectoryView({
           <span>
             Showing{' '}
             <strong>
-              {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
-              {Math.min(safePage * PAGE_SIZE, filtered.length)}
+              {filtered.length === 0 ? 0 : (page - 1) * DIRECTORY_PAGE_SIZE + 1}–
+              {Math.min(page * DIRECTORY_PAGE_SIZE, filtered.length)}
             </strong>{' '}
             of <strong>{filtered.length.toLocaleString()}</strong> matching{' '}
             {filtered.length === 1 ? 'record' : 'records'}
@@ -400,7 +275,8 @@ export default function DirectoryView({
           <Search size={36} />
           <h3>No matching members found</h3>
           <p>
-            Try searching with a shorter keyword, partial mobile number, village/city name, or clear active filters.
+            Try searching with a shorter keyword, partial mobile number, village/city name, or
+            clear active filters.
           </p>
           <button type="button" className="btn-primary" onClick={clearAllFilters}>
             Reset Search &amp; Filters
@@ -429,46 +305,7 @@ export default function DirectoryView({
         />
       )}
 
-      {totalPages > 1 && (
-        <div className="pagination-bar">
-          <button
-            type="button"
-            className="page-btn"
-            disabled={safePage <= 1}
-            onClick={() => goToPage(Math.max(1, safePage - 1))}
-          >
-            <ChevronLeft size={16} /> Prev
-          </button>
-
-          <div className="page-numbers">
-            {pageNumbers.map((item, idx) =>
-              item === '...' ? (
-                <span key={`dots-${idx}`} className="page-dots">
-                  …
-                </span>
-              ) : (
-                <button
-                  key={item}
-                  type="button"
-                  className={item === safePage ? 'page-num active' : 'page-num'}
-                  onClick={() => goToPage(item)}
-                >
-                  {item}
-                </button>
-              )
-            )}
-          </div>
-
-          <button
-            type="button"
-            className="page-btn"
-            disabled={safePage >= totalPages}
-            onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
-          >
-            Next <ChevronRight size={16} />
-          </button>
-        </div>
-      )}
+      <PaginationBar page={page} totalPages={totalPages} onPageChange={goToPage} />
     </div>
   );
 }
